@@ -1,0 +1,179 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum PerfilUsuario {
+  DONO
+  MECANICO
+  ATENDENTE
+}
+
+enum StatusOS {
+  NOVA_ENTRADA
+  EM_DIAGNOSTICO
+  DIAGNOSTICO_CONCLUIDO
+  AGUARDANDO_APROVACAO
+  APROVADO
+  REPROVADO
+  EM_EXECUCAO
+  FINALIZADO
+}
+
+enum TipoAnexo {
+  FOTO_AVARIA
+  AUDIO_TRIAGEM
+}
+
+enum TipoItemOS {
+  PECA
+  SERVICO
+}
+
+enum TipoMovimentacao {
+  RECEITA
+  DESPESA
+}
+
+model Unidade {
+  id        String   @id @default(uuid())
+  nome      String
+  cnpj      String?  @unique
+  telefone  String?
+  endereco  String?
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  usuarios      Usuario[]
+  clientes      Cliente[]
+  ordensServico OrdemServico[]
+  movimentacoes MovimentacaoFinanceira[]
+
+  @@map("unidades")
+}
+
+model Usuario {
+  id        String        @id @default(uuid())
+  unidadeId String        @map("unidade_id")
+  nome      String
+  email     String        @unique
+  senhaHash String        @map("senha_hash")
+  perfil    PerfilUsuario @default(MECANICO)
+  ativo     Boolean       @default(true)
+  criadoEm  DateTime      @default(now()) @map("criado_em")
+
+  unidade Unidade @relation(fields: [unidadeId], references: [id])
+
+  @@map("usuarios")
+}
+
+model Cliente {
+  id          String   @id @default(uuid())
+  unidadeId   String   @map("unidade_id")
+  nome        String
+  cpf         String?
+  telefone    String?
+  whatsapp    String
+  observacoes String?
+  criadoEm    DateTime @default(now()) @map("criado_em")
+
+  unidade       Unidade        @relation(fields: [unidadeId], references: [id])
+  veiculos      Veiculo[]
+  ordensServico OrdemServico[]
+
+  @@map("clientes")
+}
+
+model Veiculo {
+  id        String   @id @default(uuid())
+  clienteId String   @map("cliente_id")
+  placa     String   @unique
+  marca     String
+  modelo    String
+  ano       Int?
+  cor       String?
+  kmAtual   Int      @default(0) @map("km_atual")
+  criadoEm  DateTime @default(now()) @map("criado_em")
+
+  cliente       Cliente        @relation(fields: [clienteId], references: [id])
+  ordensServico OrdemServico[]
+
+  @@map("veiculos")
+}
+
+model OrdemServico {
+  id                 String    @id @default(uuid())
+  codigoOs           Int       @default(autoincrement()) @map("codigo_os")
+  tokenPublico       String    @unique @default(uuid()) @map("token_publico")
+  unidadeId          String    @map("unidade_id")
+  clienteId          String    @map("cliente_id")
+  veiculoId          String    @map("veiculo_id")
+  kmEntrada          Int       @map("km_entrada")
+  status             StatusOS  @default(NOVA_ENTRADA)
+  queixaCliente      String    @map("queixa_cliente")
+  diagnosticoTecnico String?   @map("diagnostico_tecnico")
+  prazoDias          Int?      @map("prazo_dias")
+  condicaoPagamento  String?   @map("condicao_pagamento")
+  desconto           Decimal   @default(0) @db.Decimal(10, 2)
+  valorTotal         Decimal   @default(0) @map("valor_total") @db.Decimal(10, 2)
+  observacoes        String?
+  dataEntrada        DateTime  @default(now()) @map("data_entrada")
+  dataConclusao      DateTime? @map("data_conclusao")
+
+  unidade       Unidade                  @relation(fields: [unidadeId], references: [id])
+  cliente       Cliente                  @relation(fields: [clienteId], references: [id])
+  veiculo       Veiculo                  @relation(fields: [veiculoId], references: [id])
+  anexos        OsAnexo[]
+  itens         OsItem[]
+  movimentacoes MovimentacaoFinanceira[]
+
+  @@map("ordens_servico")
+}
+
+model OsAnexo {
+  id         String    @id @default(uuid())
+  osId       String    @map("os_id")
+  tipo       TipoAnexo
+  arquivoUrl String    @map("arquivo_url")
+  descricao  String?
+  criadoEm   DateTime  @default(now()) @map("criado_em")
+
+  ordemServico OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("os_anexos")
+}
+
+model OsItem {
+  id               String     @id @default(uuid())
+  osId             String     @map("os_id")
+  tipo             TipoItemOS
+  descricao        String
+  quantidade       Int        @default(1)
+  valorUnitario    Decimal    @map("valor_unitario") @db.Decimal(10, 2)
+  custoUnitario    Decimal    @default(0) @map("custo_unitario") @db.Decimal(10, 2)
+  diasRetornoAviso Int?       @map("dias_retorno_aviso")
+
+  ordemServico OrdemServico @relation(fields: [osId], references: [id], onDelete: Cascade)
+
+  @@map("os_itens")
+}
+
+model MovimentacaoFinanceira {
+  id               String           @id @default(uuid())
+  unidadeId        String           @map("unidade_id")
+  osId             String?          @map("os_id")
+  tipo             TipoMovimentacao
+  categoria        String
+  descricao        String
+  valor            Decimal          @db.Decimal(10, 2)
+  formaPagamento   String?          @map("forma_pagamento")
+  dataMovimentacao DateTime         @default(now()) @map("data_movimentacao")
+
+  unidade      Unidade       @relation(fields: [unidadeId], references: [id])
+  ordemServico OrdemServico? @relation(fields: [osId], references: [id])
+
+  @@map("movimentacoes_financeiras")
+}

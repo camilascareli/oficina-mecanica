@@ -1,0 +1,7 @@
+# Variáveis de ambiente e segredos
+.env
+.env.local
+.env.*.local
+
+# Dados do banco local
+postgres_data/
